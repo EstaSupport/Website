@@ -332,13 +332,11 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
             <label class="consent"><input type="checkbox" id="ok"><span>Ik ga akkoord dat Esta Support deze gegevens gebruikt om mijn uitkomst te berekenen en contact met mij op te nemen. Zie de <a class="plink" href="index.html#privacy">privacyverklaring</a>.</span></label>
             <p class="err" id="err" role="alert" hidden></p>
             <button class="btn primary" type="submit" style="justify-self:start">Vraag mijn uitkomst aan</button>
-            <p class="note">Na het klikken opent uw e-mailprogramma met uw gegevens. Klik daar op verzenden.</p>
+            <input type="checkbox" name="botcheck" id="botcheck" style="display:none" tabindex="-1" autocomplete="off">
           </div>
-          <div class="done" id="done" aria-live="polite">
-            <strong>Bijna klaar: verstuur de e-mail die nu opent.</strong>
-            <p class="note">Opent er geen e-mail? Kopieer dan de tekst hieronder en stuur die naar <a class="plink" href="mailto:martnickien@estasupport.nl">martnickien@estasupport.nl</a>.</p>
-            <pre id="txt"></pre>
-            <button class="copy" type="button" id="cp" style="justify-self:start">Kopieer tekst</button>
+          <div class="done" id="done" aria-live="polite" tabindex="-1">
+            <strong>Bedankt, uw aanvraag is verstuurd.</strong>
+            <p class="note">Wij rekenen uw cijfers door en sturen u binnen één werkdag de uitkomst per e-mail.</p>
           </div>
         </form>
         <aside class="side">
@@ -356,7 +354,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
             <strong>Waarom wij dit doen</strong><br>
             Wij hebben zelf jarenlang teams aangestuurd en roosters gemaakt. Wij weten waar tijd en geld weglekken: diensten die te vroeg beginnen, overlap bij wisselmomenten of een vaste bezetting op rustige dagen.
           </div>
-          <p class="note">Uw cijfers worden niet op deze website opgeslagen. Ze gaan alleen per e-mail naar Esta Support en worden vertrouwelijk behandeld.</p>
+          <p class="note">Uw cijfers worden niet op deze website opgeslagen. Ze worden via een beveiligd formulier naar Esta Support gemaild en vertrouwelijk behandeld.</p>
         </aside>
       </div>
     </div>
@@ -381,9 +379,32 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 
 <script>
 (function () {
+  var KEY = '1309143c-4bfd-4810-83dc-421efa88704f';
   var $ = function (id) { return document.getElementById(id); };
-  var num = function (v) { var n = parseFloat(String(v).replace(/[^0-9,.-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return isFinite(n) && n > 0 ? n : 0; };
+  var num = function (v) { var t = String(v).replace(/[^0-9,.]/g, ''); if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.'); else t = t.replace(/[.,](?=\d{3}(\D|$))/g, '').replace(',', '.'); var n = parseFloat(t); return isFinite(n) && n > 0 ? n : 0; };
   var val = function (id) { return $(id).value.trim(); };
+  var eur = function (v) { return '€ ' + Math.round(v).toLocaleString('nl-NL'); };
+  var eur2 = function (v) { return '€ ' + v.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var pc = function (v) { return (v * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + '%'; };
+  function uitkomst() {
+    var omzet = num(val('omzet')), uren = num(val('uren')), loon = num(val('loon'));
+    var l = (num(val('lasten')) || 30) / 100, d = num(val('doel')) / 100;
+    var ku = loon * (1 + l), kw = uren * ku, p = kw / omzet;
+    var r = 'Personeelskosten: ' + pc(p) + ' van de omzet\n' +
+      'Kosten per week: ' + eur(kw) + '\nKosten per jaar (52 wk): ' + eur(kw * 52) + '\n' +
+      'Kosten per personeelsuur: ' + eur2(ku) + '\nOmzet per personeelsuur: ' + eur2(omzet / uren) + '\n';
+    if (d) {
+      var over = p - d;
+      if (over > 0) {
+        r += 'Doel ' + pc(d) + ': ' + (over > 0.05 ? 'RUIM BOVEN doel' : 'net boven doel') + ' (' + (over * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + ' procentpunt)\n' +
+          'Om het doel te halen: ca. ' + Math.round(uren - d * omzet / ku) + ' uur per week minder, of ' + eur(kw / d - omzet) + ' meer omzet per week\n' +
+          'Mogelijke besparing: ca. ' + eur((kw - d * omzet) * 52) + ' per jaar\n';
+      } else r += 'Doel ' + pc(d) + ': binnen doel (' + (Math.abs(over) * 100).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + ' procentpunt eronder)\n';
+    } else {
+      [0.30, 0.25].forEach(function (t) { if (p > t) r += 'Bij ' + pc(t) + ': besparing ca. ' + eur((kw - t * omzet) * 52) + ' per jaar (' + Math.round(uren - t * omzet / ku) + ' uur/week minder)\n'; });
+    }
+    return r;
+  }
   $('f').addEventListener('submit', function (e) {
     e.preventDefault();
     var miss = [];
@@ -397,27 +418,32 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
     if (miss.length) { err.textContent = 'Vul nog in: ' + miss.join(', ') + '.'; err.hidden = false; return; }
     if (!$('ok').checked) { err.textContent = 'Vink het akkoord voor de privacyverklaring aan.'; err.hidden = false; return; }
     err.hidden = true;
-    var t = 'Graag ontvang ik de uitkomst van de personeelskostencheck.\n\n' +
-      'Omzet per week (excl. btw): € ' + val('omzet') + '\n' +
-      'Personeelsuren per week: ' + val('uren') + '\n' +
-      'Gemiddeld bruto uurloon: € ' + val('loon') + '\n' +
-      'Werkgeverslasten: ' + (val('lasten') || '30') + '%\n' +
-      'Doel personeelskosten: ' + (val('doel') ? val('doel') + '%' : 'weet ik niet') + '\n' +
-      'Aantal medewerkers: ' + (val('mw') || '-') + '\n' +
-      'Branche: ' + (val('branche') || '-') + '\n\n' +
-      'Naam: ' + val('naam') + '\n' +
-      'Bedrijf: ' + val('bedrijf') + '\n' +
-      'E-mail: ' + val('mail') + '\n' +
-      'Telefoon: ' + (val('tel') || '-') + '\n';
-    $('txt').textContent = t;
-    $('done').classList.add('show');
-    var sub = 'Personeelskostencheck - ' + val('bedrijf');
-    location.href = 'mailto:martnickien@estasupport.nl?subject=' + encodeURIComponent(sub) + '&body=' + encodeURIComponent(t);
-  });
-  $('cp').addEventListener('click', function () {
-    var b = this, t = $('txt').textContent;
-    var ok = function () { b.textContent = 'Gekopieerd'; setTimeout(function () { b.textContent = 'Kopieer tekst'; }, 1600); };
-    try { navigator.clipboard.writeText(t).then(ok, function () {}); } catch (e) {}
+    var cijfers = 'Omzet per week (excl. btw): € ' + val('omzet') + '\nPersoneelsuren per week: ' + val('uren') +
+      '\nGemiddeld bruto uurloon: € ' + val('loon') + '\nWerkgeverslasten: ' + (val('lasten') || '30') + '%' +
+      '\nDoel personeelskosten: ' + (val('doel') ? val('doel') + '%' : 'niet ingevuld') +
+      '\nAantal medewerkers: ' + (val('mw') || '-') + '\nBranche: ' + (val('branche') || '-');
+    var btn = $('f').querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Bezig met versturen...';
+    var data = {
+      access_key: KEY,
+      subject: 'Personeelskostencheck - ' + val('bedrijf'),
+      from_name: 'Website Esta Support',
+      replyto: val('mail'),
+      botcheck: $('botcheck').checked,
+      'Naam': val('naam'), 'Bedrijf': val('bedrijf'), 'E-mail': val('mail'), 'Telefoon': val('tel') || '-',
+      'Ingevulde cijfers': cijfers,
+      'UITKOMST (alleen voor Esta Support)': uitkomst()
+    };
+    fetch('https://api.web3forms.com/submit', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(data) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.success) throw new Error(j.message || 'fout');
+        $('f').querySelectorAll('.fgroup').forEach(function (g) { g.style.display = 'none'; });
+        $('done').classList.add('show'); $('done').focus();
+      })
+      .catch(function () {
+        btn.disabled = false; btn.textContent = 'Vraag mijn uitkomst aan';
+        err.innerHTML = 'Versturen lukte niet. Probeer het opnieuw of mail naar <a class="plink" href="mailto:martnickien@estasupport.nl">martnickien@estasupport.nl</a>.'; err.hidden = false;
+      });
   });
 })();
 </script>
